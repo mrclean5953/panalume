@@ -10,12 +10,13 @@
   // Positions snap to a 10px grid (hold Shift while dragging for 1px).
   import CardFrame from './CardFrame.svelte';
   import { cards } from '../lib/registry.js';
-  import { app, layout, GRID, changed, zoneList, ensureEditable, selectionSet, fitOverflow, usualGap, cardHidden, sideWidth, topHeight } from '../lib/config.svelte.js';
+  import { app, layout, GRID, changed, zoneList, ensureEditable, selectionSet, fitOverflow, usualGap, cardHidden, sideWidth, topHeight, fillsBottom } from '../lib/config.svelte.js';
 
   let { available, autoDevice, offset = 0 } = $props(); // offset: space taken on the left (the editor panel when docked left)
   // The window height, less the screen edges Panalume pads itself (safearea.svelte.js).
   let winH = $state(innerHeight);
-  const vh = $derived(winH - safe.top - safe.bottom);
+  const padBottom = $derived(fillsBottom() ? 0 : safe.bottom);
+  const vh = $derived(winH - safe.top - padBottom);
   let scrollY = $state(0);
   let sbEl = $state();
   let topEl = $state();
@@ -524,7 +525,7 @@
     {@const pw = Math.round(p.w * k)}
     {@const main = name !== 'sidebar' && lift}
     {#if card && !(main && lift.hid[i])}
-      <div class="place" class:ownMarks={cardOwnsMarks(card, name, i)} class:sel={inSel(name, i)} class:primary={isPrimary(name, i) && sel.size === 1} class:grouped={app.editing && p.group}
+      <div class="place" class:sel={inSel(name, i)} class:primary={isPrimary(name, i) && sel.size === 1} class:grouped={app.editing && p.group} class:ownMarks={cardOwnsMarks(card, name, i)}
         style="left:{Math.round(p.x * k)}px;top:{main ? p.y - liftY(p.y) : name !== 'sidebar' ? p.y - groupUp(p) : p.y}px;width:{pw}px;height:{p.h}px;z-index:{(p.z || 0) + (op && inSel(name, i) ? 1000 : isPrimary(name, i) ? 500 : 0)}">
         <CardFrame {card} w={pw} h={p.h} editing={app.editing} />
         {#if app.editing}
@@ -571,22 +572,16 @@
       <div class="inner" role="presentation" style="height:{tb}px" onpointerdown={(e) => bgDown(e, 'sidebar')} onpointermove={move} onpointerup={end}>{@render zone('sidebar', sideList)}</div>
     </header>
   {:else if sb}
-    <aside class="zone sidebar" bind:this={sbEl} style="width:{sb}px;height:{vh / scale / sideZ}px;zoom:{sideZ}" onscroll={() => { if (!op) sbScroll = sbEl.scrollTop; }}>
+    <!-- Its background carries on down through the bottom screen edge (the
+         iPad / iPhone home bar), taken back off with a negative margin so the
+         page doesn't grow by it; its cards still stop above the edge. -->
+    <aside class="zone sidebar" bind:this={sbEl} style="width:{sb}px;height:{(vh + padBottom) / scale / sideZ}px;padding-bottom:{padBottom / scale / sideZ}px;margin-bottom:{-padBottom / scale / sideZ}px;zoom:{sideZ}" onscroll={() => { if (!op) sbScroll = sbEl.scrollTop; }}>
       <div class="inner" role="presentation" style="height:{sideH}px;--sb-scroll:{sbScroll}" onpointerdown={(e) => bgDown(e, 'sidebar')} onpointermove={move} onpointerup={end}>{@render zone('sidebar', sideList)}</div>
     </aside>
   {/if}
   <main class="zone main" role="presentation" data-size="{L.width}px layout · edge of the canvas" style="width:{mainW}px;height:{mainH}px;zoom:{mainZ};{app.config.views.find((v) => v.id === app.view)?.background ? 'background:' + app.config.views.find((v) => v.id === app.view).background : ''}"
     onpointerdown={(e) => bgDown(e, app.view)} onpointermove={move} onpointerup={end}>
-    {#if app.editing}
-      {@render zone(app.view, mainList)}
-    {:else}
-      <!-- Item 56: a page change fades and lifts 180ms, so a tap lands as a
-           change of place rather than a hard cut. Keyed so the animation runs
-           on every switch, and skipped while editing. -->
-      {#key app.view}
-        <div class="page">{@render zone(app.view, mainList)}</div>
-      {/key}
-    {/if}
+    {@render zone(app.view, mainList)}
   </main>
 </div>
 
@@ -609,9 +604,6 @@
   .editing .main { outline: 1px dashed rgba(122,162,255,.35); outline-offset: -1px; }
   .editing .main::after { content: attr(data-size); position: absolute; right: 8px; bottom: 8px; font-size: 11px; color: var(--muted); pointer-events: none; }
   .place { position: absolute; }
-  /* The page wrapper is the containing block for its placements and carries the
-     page-change animation (item 56). */
-  .page { position: absolute; inset: 0; animation: page-in var(--dur) var(--ease); }
   .guide { position: absolute; left: 0; right: 0; height: 0; border-top: 1px solid #ff5fa2; z-index: 2000; pointer-events: none; }
   .guide.gx { top: 0; bottom: 0; left: auto; right: auto; width: 0; height: auto; border-top: 0; border-left: 1px solid #ff5fa2; }
   .same { position: absolute; z-index: 1999; pointer-events: none; border: 2px dashed #ff5fa2; border-radius: var(--radius); }

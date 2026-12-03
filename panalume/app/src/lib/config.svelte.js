@@ -6,7 +6,7 @@ import { toast, validEntityId } from './ha.svelte.js';
 // Each layout has a design width (the stage is scaled to fit the screen), an
 // optional sidebar, and per-zone placements ('sidebar' or a view id).
 import { reflow } from './reflow.js';
-import { t, truthy } from './tpl.js';
+import { t, truthy, isTpl, rendered } from './tpl.js';
 import { clientId } from './live.js';
 
 export const DEVICES = {
@@ -76,7 +76,7 @@ export function detectDevice() {
   if (q && DEVICES[q]) return q;
   const saved = screenDevice();
   if (saved && DEVICES[saved]) return saved;
-  const w = Math.min(innerWidth, screen.width || innerWidth);
+  const w = Math.min(innerWidth, window.screen.width || innerWidth);
   if (w < 700) return 'phone';
   // Touch-only screens are tablets whatever their reported width (high-DPI
   // tablets can report 1400+ CSS px). Anything with a mouse is a desktop.
@@ -113,6 +113,11 @@ export function setPanelSide(side) {
 
 /** A card its "Visible when" template currently hides. */
 export const cardHidden = (c) => !!c?.visible && !truthy(t(c.visible, { entity_id: c.props?.entity }));
+
+/** This device lays the dashboard out right down to the bottom screen edge,
+ *  under the iPad / iPhone home bar, instead of keeping clear of it (Layout tab).
+ *  Never while editing: the toolbar docks along the bottom then. */
+export const fillsBottom = () => !!app.config?.layouts[app.device]?.fill_bottom && !app.editing;
 
 /** The layout a device actually shows (main, a reflow of main, or its own). */
 export function layout(dev = app.device) {
@@ -183,12 +188,32 @@ export function screenHome() {
 export function setScreenHome(id) {
   try { id ? localStorage.setItem('hd-home-view', id) : localStorage.removeItem('hd-home-view'); } catch {}
 }
+// Views this screen leaves out (Layout tab), kept in this browser only.
+const leftOut = $state({ hidden: (() => { try { return JSON.parse(localStorage.getItem('hd-hidden-views') || '[]'); } catch { return []; } })() });
+export const screenHidden = () => leftOut.hidden;
+export function setScreenHidden(ids) {
+  leftOut.hidden = ids;
+  try { ids.length ? localStorage.setItem('hd-hidden-views', JSON.stringify(ids)) : localStorage.removeItem('hd-hidden-views'); } catch {}
+}
+// Whether a view is offered on this screen: not left out here, and its "Shown when"
+// template (Views panel; it can use user / user_name) true. Undefined while that
+// template is still on its way, which counts as hidden in menus. In edit mode every
+// view is offered. This tidies what each screen offers; it isn't a lock.
+export function viewOn(v) {
+  if (app.editing) return true;
+  if (!v || leftOut.hidden.includes(v.id)) return false;
+  if (!v.visible) return true;
+  const r = isTpl(v.visible) ? rendered(v.visible) : v.visible;
+  return r === undefined ? undefined : !String(r).startsWith('⚠') && truthy(r);
+}
+export const shownViews = () => app.config.views.filter((v) => viewOn(v));
 // The view this screen opens on and goes back to: ?view= in the address first, then
-// this screen's own setting, then this device's Home view (Layout tab), then the first view.
+// this screen's own setting, then this device's Home view (Layout tab), then the first
+// view; skipping views not offered on this screen.
 export const startView = () => {
-  const ok = (id) => !!id && app.config.views.some((v) => v.id === id);
+  const ok = (id) => !!id && viewOn(app.config.views.find((v) => v.id === id)) !== false;
   const own = app.config.layouts[app.device]?.home_view;
-  return [homeView, screenHome(), own].find(ok) ?? app.config.views[0]?.id;
+  return [homeView, screenHome(), own].find(ok) ?? shownViews()[0]?.id ?? app.config.views[0]?.id;
 };
 function init(cfg) {
   for (const [dev, d] of Object.entries(DEVICES)) {
@@ -206,13 +231,13 @@ function init(cfg) {
   // ?view= (a view's id or name) picks the starting view, e.g. upstairs tablets.
   if (firstInit) {
     const want = (param('view') || '').toLowerCase();
-    const v = want && cfg.views.find((x) => x.id.toLowerCase() === want || x.name.toLowerCase() === want);
+    const v = want && cfg.views.find((x) => x.id.toLowerCase() === want || String(x.name || '').toLowerCase() === want);
     homeView = v?.id ?? null;
     const own = [screenHome(), cfg.layouts[app.device]?.home_view].find((id) => id && cfg.views.some((x) => x.id === id));
     // A view named in Home Assistant's address (…/panalume#energy, e.g. a bookmark) opens that
     // view this time; the home view (for going back) stays as it is.
     const linked = (parentHash() || '').toLowerCase();
-    const l = linked && cfg.views.find((x) => x.id.toLowerCase() === linked || x.name.toLowerCase() === linked);
+    const l = linked && cfg.views.find((x) => x.id.toLowerCase() === linked || String(x.name || '').toLowerCase() === linked);
     if (v) app.view = v.id;
     else if (l) app.view = l.id;
     else if (own) app.view = own;
@@ -284,11 +309,32 @@ export function setScreenDevice(d) {
   app.multi = [];
 }
 
+// Views visited on this screen, newest last, for a Back button.
+const visited = [];
+/** A view's name for menus and messages; a view without one (icons or pictures only)
+ *  gets "View 2" and so on, by its place in the list. */
+export function viewName(v) {
+  const n = typeof v?.name === 'string' ? v.name.trim() : '';
+  return n || `View ${app.config.views.indexOf(v) + 1}`;
+}
+
 export function setView(id) {
+  if (app.view && app.view !== id) {
+    visited.push(app.view);
+    if (visited.length > 20) visited.shift();
+  }
   app.view = id;
   app.selected = null;
   app.multi = [];
   history.replaceState(null, '', '#' + id);
+}
+
+export function viewBack() {
+  let id;
+  while ((id = visited.pop()) && !app.config.views.some((v) => v.id === id));
+  if (!id) return;
+  setView(id);
+  visited.pop(); // setView put the view we left on the list; Back again goes further back
 }
 
 export function zoneList(zone, l = layout()) {
@@ -349,13 +395,16 @@ export function placeExisting(cardId, zone = app.view) {
 }
 
 // The sidebar sits beside the views (left / right) or as a bar across the top of them.
+/** The sidebar (or top bar) shows on this view: it's switched on, and the view on screen
+ *  doesn't hide it (Views → Hide the sidebar on this view, e.g. room views with just a Back button). */
+export const sidebarOn = (l) => !!l.sidebar.enabled && !app.config?.views.find((v) => v.id === app.view)?.no_sidebar;
 /** How much width the sidebar takes from the views: 0 when it's off or across the top. */
-export const sideWidth = (l) => (l.sidebar.enabled && l.sidebar.side !== 'top' ? Number(l.sidebar.width) || 0 : 0);
+export const sideWidth = (l) => (sidebarOn(l) && l.sidebar.side !== 'top' ? Number(l.sidebar.width) || 0 : 0);
 /** How tall the bar across the top is (0 unless the sidebar is set to Top). */
-export const topHeight = (l) => (l.sidebar.enabled && l.sidebar.side === 'top' ? Math.max(40, Number(l.sidebar.height) || 100) : 0);
+export const topHeight = (l) => (sidebarOn(l) && l.sidebar.side === 'top' ? Math.max(40, Number(l.sidebar.height) || 100) : 0);
 
 export function zoneWidth(zone, l = layout()) {
-  if (zone === 'sidebar') return l.sidebar.side === 'top' ? (l.sidebar.enabled ? l.width : 0) : (l.sidebar.enabled ? l.sidebar.width : 0);
+  if (zone === 'sidebar') return l.sidebar.side === 'top' ? (sidebarOn(l) ? l.width : 0) : (sidebarOn(l) ? l.sidebar.width : 0);
   return l.width - sideWidth(l);
 }
 
@@ -498,7 +547,7 @@ export function copyToView(view) {
     dst.push(...copies);
   }
   changed();
-  const name = app.config.views.find((v) => v.id === view)?.name || view;
+  const name = viewName(app.config.views.find((v) => v.id === view)) || view;
   toast(`Copied ${ids.size > 1 ? ids.size + ' cards' : 'the card'} to ${name}`);
 }
 

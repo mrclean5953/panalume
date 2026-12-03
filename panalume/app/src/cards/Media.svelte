@@ -6,7 +6,8 @@
     fields: [
       { key: 'entity', label: 'Media player', type: 'entity', domain: 'media_player' },
       { key: 'name', label: 'Name', type: 'text' },
-      { key: 'artwork', label: 'Artwork', type: 'select', options: ['background', 'cover', 'none'] },
+      { key: 'artwork', label: 'Artwork', type: 'select', options: ['background', 'cover', 'fill', 'none'] },
+      { key: 'show_progress', label: 'Progress bar', type: 'bool' },
       { key: 'show_volume', label: 'Volume', type: 'bool' },
       { key: 'show_source', label: 'Source picker', type: 'bool' },
       { key: 'show_group', label: 'Grouping', type: 'bool' },
@@ -28,6 +29,7 @@
   import { name } from '../lib/entity.js';
   import { callService, haImage, states } from '../lib/ha.svelte.js';
   import { STATUS } from '../lib/design.svelte.js';
+  import { mediaPosition, clockTime, queueOwner } from '../lib/media.js';
   let { props, h } = $props();
   const e = $derived(ent(props.entity));
   const a = $derived(e?.attributes || {});
@@ -40,6 +42,23 @@
   const title = $derived(a.media_title || (off ? 'Off' : e?.state === 'idle' ? 'Idle' : 'Nothing playing'));
   const sub = $derived([a.media_artist, a.media_album_name].filter(Boolean).join(' — ') || a.app_name || a.source || '');
   const svc = (s, d = {}) => callService('media_player', s, d, { entity_id: id });
+  // Skip, seek, shuffle and repeat go to the group's leader when this player is in a group.
+  const queue = (s, d = {}) => callService('media_player', s, d, { entity_id: queueOwner(id, a) });
+  // How far into the track, kept moving while it plays.
+  let nowMs = $state(Date.now());
+  $effect(() => {
+    if (!playing) return;
+    const i = setInterval(() => (nowMs = Date.now()), 1000);
+    return () => clearInterval(i);
+  });
+  const dur = $derived(Number(a.media_duration) || 0);
+  const pos = $derived(mediaPosition(a, playing, nowMs));
+  const progPct = $derived(dur > 0 && pos != null ? Math.max(0, Math.min(100, (pos / dur) * 100)) : 0);
+  function seek(ev) {
+    if (!has(2) || !dur) return;
+    const r = ev.currentTarget.getBoundingClientRect();
+    queue('media_seek', { seek_position: Math.round(((ev.clientX - r.left) / r.width) * dur) });
+  }
   let groupOpen = $state(false);
   const members = $derived(a.group_members || [id]);
   const groupable = $derived(has(524288));
@@ -72,7 +91,7 @@
 </script>
 
 <div class="media {props.artwork}" class:compact>
-  {#if art && props.artwork === 'background'}<div class="bg" style="background-image:url('{art}')"></div><div class="shade"></div>{/if}
+  {#if art && (props.artwork === 'background' || props.artwork === 'fill')}<div class="bg" class:sharp={props.artwork === 'fill'} style="background-image:url('{art}')"></div><div class="shade"></div>{/if}
   {#if !props.entity}
     <div class="none"><Icon icon="mdi:speaker-off" size="1.8em" /><div>Pick a media player.</div></div>
   {:else}
@@ -91,14 +110,21 @@
       </div>
     </div>
     <div class="controls" data-stop>
-      {#if has(32768)}<button class:act={a.shuffle} onclick={() => svc('shuffle_set', { shuffle: !a.shuffle })}><Icon icon="mdi:shuffle" size="1.2em" /></button>{/if}
-      {#if has(16)}<button onclick={() => svc('media_previous_track')}><Icon icon="mdi:skip-previous" size="1.6em" /></button>{/if}
+      {#if has(32768)}<button class:act={a.shuffle} onclick={() => queue('shuffle_set', { shuffle: !a.shuffle })}><Icon icon="mdi:shuffle" size="1.2em" /></button>{/if}
+      {#if has(16)}<button onclick={() => queue('media_previous_track')}><Icon icon="mdi:skip-previous" size="1.6em" /></button>{/if}
       <button class="play" onclick={() => (off && has(128) ? svc('turn_on') : svc('media_play_pause'))}>
         <Icon icon={off ? 'mdi:power' : playing ? 'mdi:pause' : 'mdi:play'} size="1.8em" />
       </button>
-      {#if has(32)}<button onclick={() => svc('media_next_track')}><Icon icon="mdi:skip-next" size="1.6em" /></button>{/if}
-      {#if has(262144)}<button class:act={a.repeat && a.repeat !== 'off'} onclick={() => svc('repeat_set', { repeat: a.repeat === 'off' ? 'all' : a.repeat === 'all' ? 'one' : 'off' })}><Icon icon={a.repeat === 'one' ? 'mdi:repeat-once' : 'mdi:repeat'} size="1.2em" /></button>{/if}
+      {#if has(32)}<button onclick={() => queue('media_next_track')}><Icon icon="mdi:skip-next" size="1.6em" /></button>{/if}
+      {#if has(262144)}<button class:act={a.repeat && a.repeat !== 'off'} onclick={() => queue('repeat_set', { repeat: a.repeat === 'off' ? 'all' : a.repeat === 'all' ? 'one' : 'off' })}><Icon icon={a.repeat === 'one' ? 'mdi:repeat-once' : 'mdi:repeat'} size="1.2em" /></button>{/if}
     </div>
+    {#if props.show_progress !== false && dur > 0 && pos != null && !compact}
+      <div class="prog" data-stop>
+        <span class="times">{clockTime(pos)}</span>
+        <div class="track" class:seek={has(2)} role="presentation" onclick={seek}><div class="done" style="width:{progPct}%"></div></div>
+        <span class="times">{clockTime(dur)}</span>
+      </div>
+    {/if}
     <div class="bottom" data-stop>
       {#if props.show_volume && has(4)}
         <button class="mini" onclick={() => svc('volume_mute', { is_volume_muted: !a.is_volume_muted })}><Icon icon={a.is_volume_muted ? 'mdi:volume-off' : 'mdi:volume-high'} size="1.2em" /></button>
@@ -130,6 +156,7 @@
   /* Item 60: the card is a size container, so a 220-high card and a 120-high one
      scale the same markup instead of clipping the transport. */
   .media { position: relative; height: 100%; display: flex; flex-direction: column; justify-content: space-between; gap: min(8px, 2.4cqh); isolation: isolate; container-type: size; }
+  .bg.sharp { filter: none; transform: none; }
   .bg { position: absolute; inset: calc(var(--pad) * -1); background-size: cover; background-position: center; filter: blur(2px) saturate(1.2); transform: scale(1.05); z-index: -2; border-radius: inherit; transition: background-image .5s, transform .4s ease; }
   .shade { position: absolute; inset: calc(var(--pad) * -1); background: linear-gradient(90deg, rgba(0,0,0,.8), rgba(0,0,0,.45)), linear-gradient(180deg, transparent 40%, rgba(0,0,0,.6)); z-index: -1; }
   .main { display: flex; gap: min(14px, 3.6cqw); min-height: 0; flex: 1 1 auto; }
@@ -162,6 +189,11 @@
   .act { color: var(--accent); }
   .play { width: min(52px, 15cqh); height: min(52px, 15cqh); background: rgba(255,255,255,.92); color: #111; }
   .compact .play { width: min(42px, 22cqh); height: min(42px, 22cqh); }
+  .prog { display: flex; align-items: center; gap: min(8px, 2cqw); }
+  .track { flex: 1; height: 5px; border-radius: 3px; background: rgba(255,255,255,.22); overflow: hidden; }
+  .track.seek { cursor: pointer; height: 7px; }
+  .done { height: 100%; background: var(--accent); transition: width 1s linear; }
+  .times { font-size: .72em; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
   .bottom { display: flex; align-items: center; gap: min(8px, 2cqw); }
   .vol { flex: 1; min-width: 0; }
   select { background: rgba(255,255,255,.1); color: inherit; border: 0; border-radius: 10px; padding: 6px 8px; max-width: 40%; font: inherit; font-size: .85em; }

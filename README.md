@@ -21,12 +21,13 @@ Panalume is a Home Assistant **app** that gives you a dashboard you design in th
 
 - **Free layout** — drag cards anywhere and drag any edge or corner to resize. Cards snap to each other's edges and sizes (with guide lines) and to a grid, and a **magnet** keeps cards joined at your usual gap: make one taller and the cards below move down, drop one into a column and it slots in. Hold Shift for pixel precision.
 - **Sidebar** — an optional sidebar on the left, the right or across the top that stays put (and keeps its size) while you switch views; cards move freely between sidebar and main area. Turn it off and its cards are kept for later.
+- **Views for each person and screen** — show a view only to some Home Assistant users or leave it off a tablet, choose which views a Navigation card offers, hide the sidebar on views you reach another way, and put a badge (a dot or an icon, from a template) on a view when something's happened there.
 - **One layout, every screen** — design once for your wall tablet; desktops show it scaled, phones get an automatic single-column version. Give any device its own custom layout if you want.
 - **Quick start for a room** — *Add a view for an area* fills a view from one of Home Assistant's areas; any card can be changed to another type later without starting again.
-- **Made for wall tablets** — *fit the whole view on screen* (no scrolling), a kiosk mode that hides Home Assistant's header bar, a **screensaver** (a dim clock or your photos), pop-ups that close by themselves, and **live updates**: save on your laptop and every tablet updates within a second. After an app update, open screens reload themselves.
+- **Made for wall tablets** — *fit the whole view on screen* (no scrolling), a kiosk mode that hides Home Assistant's header bar, a **screensaver** (a dim clock or your photos), pop-ups that close by themselves, banners from Home Assistant over every screen (`panalume_notify`), camera zoom, a Timers card, and **live updates**: save on your laptop and every tablet updates within a second. After an app update, open screens reload themselves.
 - **Templates everywhere** — any text, icon, colour or style can be a live Home Assistant template (`{{ states('sensor.x') }}`), and any card can be shown or hidden by a template, including by who's looking (`user`, `user_name`), so a card can show on one tablet only.
 - **Style anything** — background, colours, radius, border, shadow, glass blur, fonts, custom CSS, per card or for the whole theme, plus a **− / +** to scale everything inside a card.
-- **Pop-ups & actions** — tap / hold to toggle, open a detailed pop-up, open a pop-up of other cards, change view, call a service or open a URL.
+- **Pop-ups & actions** — tap / hold to toggle, open a detailed pop-up, open a pop-up of other cards, change view, go back or home, open a Home Assistant page, call a service or open a URL.
 - **Groups & multi-select** — rooms move as one; select several cards to group, align, size or space them evenly, or show / hide the same part on all of them at once. Copy cards to another view. Undo, duplicate, keyboard nudging.
 - **Fast** — a ~75 KB (gzipped) Svelte app that only subscribes to the entities your cards use.
 - **Stays in your home** — Panalume talks only to your own Home Assistant, with no analytics or telemetry. The only outside requests are ones you choose: icons from other icon sets (via Iconify) or a Google font.
@@ -43,8 +44,9 @@ First-class cards for UK energy setups, with entities **auto-detected** when you
 | **Octopus rates** | Price now and next (FREE during Free Electricity and Power Ups, with Saving Session rewards), cheapest 2-hour window, half-hourly bars (Agile, Go, Intelligent) with export rate, Intelligent dispatches and Octoplus sessions overlaid |
 | **Octoplus sessions** | Live Saving Session / Power Down banner with baseline vs usage, upcoming Saving Sessions, Power Ups and Free Electricity with **Join** buttons, points and 12-month stats |
 | **Intelligent Octopus** | Dispatch status, planned and recent slots, smart / bump charge, ready-by time, charge target |
+| **Tibber prices** | Tibber's 15-minute prices for today and tomorrow, the price now, cheapest window, colour-coded |
 | **Energy usage** | Home Assistant's energy graph, live: hourly grid / solar / battery / export bars, today's totals, cost and earnings, price paid per hour, what the house is using now |
-| **Energy cost today** | Cost, kWh, average p/kWh, export, solar, yesterday, peak/off-peak split, half-hourly usage coloured by rate |
+| **Energy cost today** | Cost, kWh, average price per kWh (in your own currency), export, solar, yesterday, peak/off-peak split, half-hourly usage coloured by rate |
 | **Solar** | Generating now, today's curve against the Solcast forecast, above / below forecast, where it's going, tomorrow and the week ahead |
 | **Energy flow** | Self-powered %, solar / battery / house figures and a live flow chart of every route power is taking |
 | **Power flow** | Solar, grid, battery, home and EV with animated flows (up to two solar arrays and two batteries, plus up to four appliances) |
@@ -112,7 +114,7 @@ Phones get an automatic single-column version of your tablet layout: navigation 
 
 ### All the cards
 
-Button / tile · Light (full, or button-style layouts) · Hue light with scenes · Thermostat (draggable dial) · Humidifier · Kettle · Climate group (several thermostats / AC units at once) · Fan (and air purifiers, ceiling fans with lights) · Door lock · 3D printer · Hot tub · Washing machine · Tumble dryer · Dishwasher · Air fryer · Robot vacuum · Lawn mower · Media player (artwork, volume, source, speaker grouping) · Now playing tile · Upcoming media (Sonarr / Radarr) · Plex activity and recently watched (Tautulli) · Cover / blind · Slider · Option picker · Entities list · Glance · Sensor with graph · Gauge · Batteries (every battery, emptiest first) · History graph (smooth, straight or stepped lines) · Weather (feels like, wind, gusts, UV, rain) · Calendar (upcoming events, week, week with hours or month) · Countdown (birthdays, holidays, trips) · Clock · Sun & moon (sunrise / sunset, moon phase, moonrise / moonset) · Text / Markdown · Template lines · To-do list · People · Map (people and trackers, with clustering) · Photo frame (Immich and local albums) · Camera (tap for full-screen live view; plays the video stream for cameras whose pictures fail, e.g. Tapo) · Web page (or one of Home Assistant's own dashboards) · Image · Navigation · Divider · Alarm panel · Updates & notifications · Football (Soccer Live) · Propane tank (Mopeka) · and the energy cards above.
+Button / tile · Light (full, or button-style layouts) · Hue light with scenes · Thermostat (draggable dial) · Humidifier · Kettle · Climate group (several thermostats / AC units at once) · Fan (and air purifiers, ceiling fans with lights) · Door lock · 3D printer · Hot tub · Washing machine · Tumble dryer · Dishwasher · Air fryer · Robot vacuum · Lawn mower · Trash day · Meal plan (Mealie) · Timers · Time picker · Mail & parcels (letterbox, Mail and Packages) · Chores (per person, with a leaderboard) · Media player (artwork, volume, source, speaker grouping) · Now playing tile · Music hub (every speaker and group) · Music (Music Assistant favourites, search and speakers) · Upcoming media (Sonarr / Radarr) · Plex activity and recently watched (Tautulli) · Cover / blind · Slider · Option picker · Entities list (with your own short names) · Glance · Sensor with graph · Gauge · Network status · Activity (Home Assistant's logbook, live) · Chips (buttons and sliders in a row) · Weather alerts · Air quality · Daylight milestones · Circuit energy · Batteries (every battery, emptiest first) · History graph (smooth, straight or stepped lines) · Weather (feels like, wind, gusts, UV, rain) · Weather radar · Calendar (upcoming events, week, week with hours or month) · Countdown (birthdays, holidays, trips) · Clock · Sun & moon (sunrise / sunset, moon phase, moonrise / moonset) · Text / Markdown · Template lines · To-do list · People · Map (people and trackers, with clustering) · Photo frame (Immich and local albums) · Camera (tap for full-screen live view; plays the video stream for cameras whose pictures fail, e.g. Tapo) · Web page (or one of Home Assistant's own dashboards) · Image · Picture elements (floor plans) · Guest WiFi (QR code) · Chalkboard · Navigation · Divider · Alarm panel · Updates & notifications · Football (Soccer Live) · Propane tank (Mopeka) · and the energy cards above.
 
 ### Coming from ha-fusion?
 
@@ -130,6 +132,8 @@ Button / tile · Light (full, or button-style layouts) · Hue light with scenes 
 2. Install **Panalume**, start it and turn on **Show in sidebar**.
 3. Open **Panalume** from the sidebar and press **E** to start building.
 
+To have Home Assistant open straight on Panalume (in the app too), press **E**, then **Layout → Open Home Assistant on Panalume**.
+
 Wall tablet tips: set **Layout → Tablet → Sizing** to *Fit the whole view on screen* and tick *Hide Home Assistant's header bar*. **Home view** (for all tablets, or this screen only) and **Go back to the home view after … minutes** are in the Layout tab too, and **Layout on this screen** picks the tablet layout for a screen that shows the wrong one. Or add options to the tablet's URL:
 
 | Option | Does |
@@ -146,7 +150,7 @@ e.g. `…/panalume?view=Upstairs&return=5&noedit&fit=screen&kiosk`
 
 ### Without the App Store (Home Assistant Container or Core)
 
-If your Home Assistant runs in Docker or as Core, run Panalume as its own container (the Docker image is available from 0.40.0, out on 13 November). It needs three things: your Home Assistant address, a **long-lived access token** (your HA profile → **Security** → *Long-lived access tokens*), and a **password** for the dashboard itself, because there's no Home Assistant login in front of it.
+If your Home Assistant runs in Docker or as Core, run Panalume as its own container. It needs three things: your Home Assistant address, a **long-lived access token** (your HA profile → **Security** → *Long-lived access tokens*), and a **password** for the dashboard itself, because there's no Home Assistant login in front of it.
 
 ```sh
 docker run -d --name panalume --restart unless-stopped -p 8099:8099 \

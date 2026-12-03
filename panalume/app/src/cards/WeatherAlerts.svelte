@@ -184,7 +184,7 @@
   .head { display: flex; align-items: center; gap: .4em; font-weight: 600; color: var(--tone); flex: none; }
   .t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .n { flex: none; font-size: .78em; background: color-mix(in srgb, var(--tone) 22%, transparent); color: var(--tone); padding: .05em .45em; border-radius: .5em; }
-  .list { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: .3em; overflow: hidden; }
+  .list { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: .3em; overflow: auto; }
   .row { display: flex; gap: .5em; align-items: flex-start; background: rgba(255, 255, 255, .04); border-radius: .5em; padding: .35em .55em; min-width: 0; flex: none; }
   .flag { flex: none; width: .28em; align-self: stretch; border-radius: .2em; background: var(--tone); }
   .body { display: flex; flex-direction: column; gap: .08em; min-width: 0; }

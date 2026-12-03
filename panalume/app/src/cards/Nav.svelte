@@ -8,6 +8,7 @@
       { key: 'show_icons', label: 'Icons', type: 'bool' },
       { key: 'icon_style', label: 'Icon style', type: 'select', options: [{ value: 'plain', label: 'Plain' }, { value: 'tile', label: 'Tile (Android-style)' }], hint: 'A tile is a rounded, tinted square behind each icon, filled with the accent colour for the view you are on.' },
       { key: 'show_names', label: 'Names', type: 'bool' },
+      { key: 'views', label: 'Views shown (none ticked = all)', type: 'views', hint: 'Leave out views you reach another way, such as a room view opened from a button on a Rooms view.' },
       { key: 'primary', label: 'First tier (how many views)', type: 'text', hint: 'The rest go behind a More tile that opens the sheet. 0 turns the second tier off.' },
       { key: 'groups', label: 'Group with separators', type: 'bool', hint: 'Home · Family · House · Systems. A view can name its own group in the Views tab.' },
       { key: 'idle', label: 'Auto-hide after (seconds, 0 = never)', type: 'text', hint: 'The dock slips away when the screen is idle and comes back on a touch, showing the page title while it is away.' },
@@ -21,7 +22,7 @@
 <script>
   import Icon from '../components/Icon.svelte';
   import ViewIcon from '../components/ViewIcon.svelte';
-  import { app, setView } from '../lib/config.svelte.js';
+  import { app, setView, shownViews } from '../lib/config.svelte.js';
   import { groupViews } from '../lib/nav.js';
   let { props, w = 0, h = 0 } = $props();
   // A wide, short nav card lays out horizontally whatever its setting (e.g. on phones).
@@ -32,7 +33,13 @@
   const grouped = $derived(props.groups !== false);
   const idleSec = $derived(Math.max(0, Number(props.idle ?? 60) || 0));
 
-  const views = $derived(app.config.views);
+  // Only the views picked for this card, if any (and all of them if those have since been
+  // deleted), of those this screen and person can see.
+  const views = $derived.by(() => {
+    const all = shownViews();
+    const own = props.views?.length ? app.config.views.filter((v) => props.views.includes(v.id)) : [];
+    return own.length ? all.filter((v) => own.includes(v)) : all;
+  });
   // First tier: the six (or N) views the dock always shows. Everything else is
   // one tap away in the sheet — a wall screen keeps a bottom bar you can hit.
   const primary = $derived(primaryN > 0 ? views.slice(0, primaryN) : views);
@@ -78,11 +85,11 @@
         <button class="press" class:sel={app.view === v.id} onclick={() => pick(v.id)} title={v.name}>
           {#if props.show_icons !== false && (v.icon || v.image)}
             {#if tiles && !v.image}
-              <span class="tile"><ViewIcon view={v} size="1.15em" /></span>
+              <span class="tile"><ViewIcon view={v} size="1.15em" badge /></span>
             {:else if v.image}
               <span class="imgmark"><ViewIcon view={v} size="1.15em" /></span>
             {:else}
-              <ViewIcon view={v} size="1.3em" />
+              <ViewIcon view={v} size="1.3em" badge />
             {/if}
           {/if}
           {#if props.show_names !== false}<span class="name">{v.name}</span>{/if}
@@ -100,7 +107,7 @@
 
   <!-- Item 20: the park screen shows where it is only when the dock is away. -->
   <button class="page-title" class:on={hid} onclick={() => { app.dockHidden = false; lastTouch = Date.now(); }} aria-label="Show navigation">
-    <span class="pt-mark"><ViewIcon view={views.find((v) => v.id === app.view) || {}} size="1.1em" /></span>
+    <span class="pt-mark"><ViewIcon view={views.find((v) => v.id === app.view) || {}} size="1.1em" badge /></span>
     <span class="pt-name">{title}</span>
   </button>
 </div>
