@@ -134,7 +134,15 @@
     const kwh = sum(grid.stat_energy_from), cost = sum(costId);
     return kwh > 0.05 && cost > 0 ? cost / kwh : null;
   });
-  const rate = $derived(props.price ? tariff : avgRate ?? tariff);
+  // Which rate the card prices at. A flat tariff set in Energy settings is the truth and
+  // wins outright: the "average paid" is derived from the same setting, so letting it take
+  // precedence means a stale cost statistic silently overrides the number the user typed.
+  // Average is the better figure only when the price is itself a sensor (time of use), where
+  // the current reading is not what the window actually cost.
+  const source = $derived(props.price ? 'price'
+    : (grid?.entity_energy_price && avgRate != null) ? 'avg'
+    : (tariff != null ? 'config' : (avgRate != null ? 'avg' : 'none')));
+  const rate = $derived(source === 'avg' ? avgRate : tariff);
   const money = (kwh) => (rate == null ? null : kwh * rate);
 
   // "Washing Machine Energy Today" inside a card that is entirely energy → "Washing Machine".
@@ -194,7 +202,7 @@
       {#if show('tariff') && money(house || metered) != null}
         <div class="t money">
           <b>{fmtMoney(money(house || metered))}</b>
-          <span>at {fmtRate(rate)}/kWh{avgRate != null && !props.price ? ' average' : ''}</span>
+          <span>at {fmtRate(rate)}/kWh{source === 'avg' ? ' average' : ''}</span>
         </div>
       {/if}
     </div>
@@ -216,7 +224,7 @@
   {/if}
 
   {#if show('tariff') && rate != null}
-    <div class="foot">{label} · priced at {avgRate != null && !props.price ? `an average ${fmtRate(rate)}/kWh, what you paid over this period` : `${fmtRate(rate)}/kWh from your Energy settings`}; delivery and fixed charges are extra</div>
+    <div class="foot">{label} · {source === 'avg' ? `priced at an average ${fmtRate(rate)}/kWh, what you paid over this period` : `${fmtRate(rate)}/kWh from your Energy settings`}; fixed daily charges are extra</div>
   {/if}
 </div>
 
