@@ -86,23 +86,41 @@
     return (mid === id ? e : ent(mid))?.state === 'on';
   };
 
-  function fire(m) {
+  // Tap does the element's action; press and hold does its hold action (its details
+  // by default), so a light on a floorplan can switch on a tap and open its controls
+  // on a hold, as other cards do.
+  function fire(m, kind = 'tap') {
     if (editing) return;
     const id = String(t(m.entity) ?? '').trim();
     if (!id) return;
     const e = ent(id);
-    const act = m.action || 'more-info';
+    const act = kind === 'hold' ? m.hold || 'more-info' : m.action || 'more-info';
+    if (act === 'none') return;
     const d = domain(id);
     // A light or a switch drawn on a floorplan is a switch, not a link: tapping
     // it toggles it in place, the way the light cards do.
-    if (e && (d === 'light' || d === 'switch')) {
+    if (kind !== 'hold' && e && (d === 'light' || d === 'switch')) {
       return void callService(d, e.state === 'on' ? 'turn_off' : 'turn_on', {}, { entity_id: id });
     }
     if (act === 'toggle' && e && (canToggle(id) || ['scene', 'script', 'button', 'input_button'].includes(d))) {
+
       return void toggle(e);
     }
     app.popup = { entity: id };
   }
+
+  let holdTimer = null, held = false, hx = 0, hy = 0;
+  function press(ev, m) {
+    if (editing || (ev.pointerType === 'mouse' && ev.button !== 0)) return;
+    held = false; hx = ev.clientX; hy = ev.clientY;
+    clearTimeout(holdTimer);
+    holdTimer = setTimeout(() => { holdTimer = null; held = true; navigator.vibrate?.(20); fire(m, 'hold'); }, 500);
+  }
+  function slide(ev) { if (holdTimer && Math.hypot(ev.clientX - hx, ev.clientY - hy) > 10) { clearTimeout(holdTimer); holdTimer = null; } }
+  function release() { clearTimeout(holdTimer); holdTimer = null; }
+  // The click that follows a hold isn't a tap.
+  function tap(m) { if (held) { held = false; return; } fire(m); }
+  $effect(() => () => clearTimeout(holdTimer));
 
   // Drag on the card itself, in edit mode. The picture is the surface: an element
   // is picked up where it sits and dropped where it is let go, and the X/Y it is
@@ -174,9 +192,10 @@
         <button type="button" class="mk" class:on={live && isActive(e)} class:dead={!!id && !live}
           class:blank={!id} class:edit={editing} class:alert={mv} class:sw
           style="left:{box.x + (pct(m.x, 50) / 100) * box.w}px; top:{box.y + (pct(m.y, 50) / 100) * box.h}px; --mc:{colourOf(m, e)}; --sz:{sz}px"
-          title={said(m, e) + (sw ? ' · tap to switch' : '') + (mv ? ' · motion now' : '')} aria-label={said(m, e)} onclick={() => fire(m)}
-          onpointerdown={(ev) => grab(ev, i)} onpointermove={(ev) => move(ev)}
-          onpointerup={(ev) => drop(ev)} onpointercancel={(ev) => drop(ev)}>
+          title={said(m, e) + (sw ? ' · tap to switch' : '') + (mv ? ' · motion now' : '')} aria-label={said(m, e)} onclick={() => tap(m)} oncontextmenu={(ev) => !editing && ev.preventDefault()}
+          onpointerdown={(ev) => { press(ev, m); grab(ev, i); }} onpointermove={(ev) => { slide(ev); move(ev); }}
+          onpointerup={(ev) => { release(); drop(ev); }} onpointercancel={(ev) => { release(); drop(ev); }}>
+
           <span class="ic"><Icon icon={ic} size="calc(var(--sz) * 0.62)" /></span>
           {#if lb}<span class="lb">{lb}</span>{/if}
         </button>
@@ -192,7 +211,7 @@
   .marks { position: absolute; inset: 0; pointer-events: none; }
   .empty { position: absolute; inset: 0; display: grid; place-items: center; padding: 8px; text-align: center; color: var(--muted); font-size: .85em; }
 
-  .mk {
+  .mk { -webkit-touch-callout: none; user-select: none;
     position: absolute; transform: translate(-50%, -50%); pointer-events: auto;
     display: flex; flex-direction: column; align-items: center; gap: 2px;
     background: none; border: 0; padding: 0; margin: 0; color: var(--mc);

@@ -5,6 +5,7 @@
   import Ambient from './components/Ambient.svelte';
   import Screensaver from './components/Screensaver.svelte';
   import Banner from './components/Banner.svelte';
+  import HiddenCorner from './components/HiddenCorner.svelte';
   import Icon from './components/Icon.svelte';
   import DefaultPage from './components/DefaultPage.svelte';
   import ViewIcon, { viewBadge } from './components/ViewIcon.svelte';
@@ -15,11 +16,20 @@
   import { HUB_CHARGING, MYENERGI_OWN } from './lib/octopus.js';
   import { GRID } from './lib/config.svelte.js';
   import { setKiosk } from './lib/kiosk.js';
-  import { safe, startSafeArea } from './lib/safearea.svelte.js';
+  import { safe, startSafeArea, hideHaSidebar } from './lib/safearea.svelte.js';
   import { connectLive } from './lib/live.js';
   import { param, setParentHash } from './lib/params.js';
   import { cards as cardTypes } from './lib/registry.js';
   import { reloadFromServer, startView, shownViews, viewOn, viewName, sidebarOn } from './lib/config.svelte.js';
+  import { t } from './lib/tpl.js';
+  import { swipeViews } from './lib/swipe.js';
+  // Swipe between views (#223), where this device's layout turns it on.
+  $effect(() => swipeViews(() => {
+    const L = app.config?.layouts?.[app.device] || {};
+    return { on: !!L.swipe_views && !app.editing && !app.popup, wrap: !!L.swipe_wrap, views: shownViews(), current: app.view, go: setView };
+  }));
+  // With swiping on, a sideways swipe isn't also the browser's own back / forward.
+  $effect(() => { document.documentElement.classList.toggle('swipe-views', !!app.config?.layouts?.[app.device]?.swipe_views); });
 
   let vw = $state(innerWidth);
   const autoDevice = detectDevice();
@@ -81,7 +91,14 @@
   const noEditParam = param('noedit') != null && param('noedit') !== '0';
   // Only Home Assistant admins can edit (the server checks too).
   fetch('api/me').then((r) => r.json()).then((m) => { app.canEdit = m.admin !== false; if (!app.canEdit) app.editing = false; me.id = m.id || ''; me.name = m.name || ''; }).catch(() => {}).finally(() => (me.known = true));
-  const noEdit = $derived(noEditParam || !app.canEdit);
+  // The hidden corner (#158) brings back the header bar and the pencil for 3 minutes,
+  // and for as long as you're editing.
+  let unlockedAt = $state(0), nowTick = $state(Date.now());
+  $effect(() => { if (!unlockedAt) return; const i = setInterval(() => (nowTick = Date.now()), 5000); return () => clearInterval(i); });
+  const revealed = $derived(!!unlockedAt && (app.editing || nowTick - unlockedAt < 180e3));
+  $effect(() => { if (unlockedAt && !revealed) unlockedAt = 0; });
+  const hidePencil = $derived(noEditParam || !!app.config?.layouts[app.device]?.hide_pencil);
+  const noEdit = $derived(!app.canEdit || (hidePencil && !revealed));
   // Pad for the iPad / iPhone screen edges ourselves instead of Home Assistant's grey strip.
   startSafeArea();
   // No sidebar and no Navigation card on this view: a small views menu instead,
@@ -94,7 +111,8 @@
   $effect(() => {
     if (!app.config) return;
     const on = kioskParam != null ? kioskParam !== '0' : !!app.config.layouts[app.device]?.kiosk;
-    setKiosk(on);
+    setKiosk(on && !revealed);
+    hideHaSidebar(on && !revealed && !!app.config.layouts[app.device]?.kiosk_sidebar);
   });
 
   const th = $derived(app.config?.theme);
@@ -102,7 +120,7 @@
     `--text:${th.text}`, `--muted:${th.muted}`, `--accent:${th.accent}`, `--on:${th.on}`,
     `--card-bg:${th.cardBg}`, `--card-border:${th.cardBorder}`, `--card-shadow:${th.cardShadow}`,
     `--radius:${th.cardRadius}px`, `--pad:${th.cardPadding}px`, `--blur:${th.cardBlur}px`, `--sidebar-bg:${th.sidebarBg}`,
-    `--font:${th.font}`, `--page-bg:${th.background}`,
+    `--font:${th.font}`, `--page-bg:${t(th.background) ?? ''}`,
   ].join(';') : '');
   $effect(() => { document.documentElement.style.cssText = rootStyle + `; --sa-top: ${safe.top}px; --sa-right: ${safe.right}px; --sa-bottom: ${safe.bottom}px; --sa-left: ${safe.left}px; --sa-pad-bottom: ${fillsBottom() ? 0 : safe.bottom}px;`; });
 
@@ -234,7 +252,7 @@
   {/if}
   {#if !app.editing && !noEdit}
     <button class="edit-fab" onclick={toggleEdit} aria-label="Edit dashboard"><Icon icon="mdi:pencil" size="1.1em" /></button>
-  {:else if !app.editing && !app.canEdit && !noEditParam}
+  {:else if !app.editing && !app.canEdit && !hidePencil}
     <!-- People who can't edit still get to make Panalume their own default page (inside Home Assistant only). -->
     <div class="mine" class:shown={mineReady}>
       {#if mineOpen}<div class="mine-pop"><DefaultPage bind:available={mineReady} /></div>{:else}<div hidden><DefaultPage bind:available={mineReady} /></div>{/if}
@@ -247,6 +265,9 @@
 <div class="toasts">{#each toasts as t (t.id)}<div class="toast">{t.text}</div>{/each}</div>
 <Popup />
 {#if app.config}<Screensaver />{/if}
+{#if app.config && !app.editing && !revealed && (hidePencil || (kioskParam != null ? kioskParam !== '0' : app.config.layouts[app.device]?.kiosk))}
+  <HiddenCorner pin={app.config.layouts[app.device]?.unlock_pin} onunlock={() => { unlockedAt = Date.now(); nowTick = Date.now(); }} />
+{/if}
 <Banner />
 
 <style>
@@ -314,4 +335,5 @@
   .smark { flex: none; display: inline-grid; place-items: center; width: 1.9em; height: 1.9em; border-radius: 30%; background: rgba(255,255,255,.07); }
   .sgrid button.on .smark { background: var(--accent); color: #08101c; }
   .sname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  :global(html.swipe-views), :global(html.swipe-views body) { overscroll-behavior-x: none; }
 </style>

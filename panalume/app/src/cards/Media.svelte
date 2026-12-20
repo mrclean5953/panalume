@@ -9,6 +9,7 @@
       { key: 'artwork', label: 'Artwork', type: 'select', options: ['background', 'cover', 'fill', 'none'] },
       { key: 'show_progress', label: 'Progress bar', type: 'bool' },
       { key: 'show_volume', label: 'Volume', type: 'bool' },
+      { key: 'show_power', label: 'Power button while it\'s on', type: 'bool', hint: 'To turn the TV or speaker off from the card. While it\'s off, the play button turns it on as before.' },
       { key: 'show_source', label: 'Source picker', type: 'bool' },
       { key: 'show_group', label: 'Grouping', type: 'bool' },
       { key: 'group_players', label: 'Players for grouping', type: 'entities', domain: 'media_player' },
@@ -109,6 +110,7 @@
         <div class="sub">{sub}</div>
       </div>
     </div>
+
     <div class="controls" data-stop>
       {#if has(32768)}<button class:act={a.shuffle} onclick={() => queue('shuffle_set', { shuffle: !a.shuffle })}><Icon icon="mdi:shuffle" size="1.2em" /></button>{/if}
       {#if has(16)}<button onclick={() => queue('media_previous_track')}><Icon icon="mdi:skip-previous" size="1.6em" /></button>{/if}
@@ -117,6 +119,9 @@
       </button>
       {#if has(32)}<button onclick={() => queue('media_next_track')}><Icon icon="mdi:skip-next" size="1.6em" /></button>{/if}
       {#if has(262144)}<button class:act={a.repeat && a.repeat !== 'off'} onclick={() => queue('repeat_set', { repeat: a.repeat === 'off' ? 'all' : a.repeat === 'all' ? 'one' : 'off' })}><Icon icon={a.repeat === 'one' ? 'mdi:repeat-once' : 'mdi:repeat'} size="1.2em" /></button>{/if}
+      <!-- Turn it off (#248), where the player can be turned off. -->
+      {#if props.show_power && !off && has(256)}<button class="power" onclick={() => svc('turn_off')} aria-label="Turn off" title="Turn off"><Icon icon="mdi:power" size="1.3em" /></button>{/if}
+
     </div>
     {#if props.show_progress !== false && dur > 0 && pos != null && !compact}
       <div class="prog" data-stop>
