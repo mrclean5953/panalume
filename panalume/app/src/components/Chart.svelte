@@ -1,7 +1,7 @@
 <script>
   // Lightweight SVG line/area chart. series: [{ points: [[t, v]], color, curve? }]
   // curve: 'smooth' | 'straight' | 'step' (each series can differ; default from `smooth`).
-  let { series = [], hours = 24, fill = true, smooth = true, showAxis = false, strokeWidth = 2.5, min: fixedMin, max: fixedMax } = $props();
+  let { series = [], hours = 24, fill = true, smooth = true, showAxis = false, strokeWidth = 2.5, min: fixedMin, max: fixedMax, mirror = false } = $props();
   let w = $state(300), h = $state(100);
   const uid = Math.random().toString(36).slice(2, 8);
   const end = $derived(series.length >= 0 ? Date.now() : 0);
@@ -18,18 +18,29 @@
   });
   const X = (t) => ((t - start) / (end - start)) * w;
   const Y = (v) => h - ((v - range[0]) / (range[1] - range[0])) * h;
+  // Mirror mode: a bi-directional centreline waveform. Series 0 reads upward (RX),
+  // series 1 reads downward (TX), both on one shared 0..peak scale.
+  const mmax = $derived.by(() => {
+    let m = 0;
+    for (const s of series) for (const [, v] of s.points) if (v > m) m = v;
+    if (fixedMax !== undefined && fixedMax !== '') m = Number(fixedMax);
+    if (!(m > 0)) m = 1;
+    return m * 1.08;
+  });
+  const YM = (v, i) => h / 2 + (i % 2 === 0 ? -1 : 1) * (Math.max(0, v) / mmax) * (h / 2);
+  const fmtAxis = (v) => v.toFixed(v < 10 ? 1 : 0);
 
-  function path(points, curve) {
+  function path(points, curve, yfn = Y) {
     // Step-hold then (optionally) smooth; downsample to ~1 point per 2px.
     const pts = [];
     let lastX = -Infinity;
     for (const [t, v] of points) {
-      if (t < start) { pts[0] = [0, Y(v)]; continue; }
+      if (t < start) { pts[0] = [0, yfn(v)]; continue; }
       const x = X(t);
       // Points under 2px after the last one kept replace it; only a kept point moves lastX
       // (else a sensor that updates often collapses into a single point: a flat line).
-      if (x - lastX < 2 && pts.length) pts[pts.length - 1] = [x, Y(v)];
-      else { pts.push([x, Y(v)]); lastX = x; }
+      if (x - lastX < 2 && pts.length) pts[pts.length - 1] = [x, yfn(v)];
+      else { pts.push([x, yfn(v)]); lastX = x; }
     }
     if (pts.length === 1) pts.push([w, pts[0][1]]);
     if (!pts.length) return '';
@@ -51,23 +62,31 @@
   <svg width={w} height={h} viewBox="0 0 {w} {h}" preserveAspectRatio="none">
     <defs>
       {#each series as s, i}
-        <linearGradient id="g{uid}{i}" x1="0" x2="0" y1="0" y2="1">
+        <linearGradient id="g{uid}{i}" x1="0" x2="0" y1={mirror && i % 2 ? 1 : 0} y2={mirror && i % 2 ? 0 : 1}>
           <stop offset="0" style="stop-color:{s.color};stop-opacity:.35" />
           <stop offset="1" style="stop-color:{s.color};stop-opacity:0" />
         </linearGradient>
       {/each}
     </defs>
+    {#if mirror}
+      <line x1="0" x2={w} y1={h / 2} y2={h / 2} stroke="rgba(255,255,255,.12)" stroke-width="1" stroke-dasharray="3 4" />
+    {/if}
     {#each series as s, i}
-      {@const d = path(s.points, s.curve || (smooth ? 'smooth' : 'straight'))}
+      {@const d = path(s.points, s.curve || (smooth ? 'smooth' : 'straight'), mirror ? (v) => YM(v, i) : Y)}
       {#if d}
-        {#if fill}<path d="{d}L{w},{h}L0,{h}Z" fill="url(#g{uid}{i})" />{/if}
+        {#if fill}<path d={mirror ? `${d}L${w},${h / 2}L0,${h / 2}Z` : `${d}L${w},${h}L0,${h}Z`} fill="url(#g{uid}{i})" />{/if}
         <path {d} fill="none" style="stroke:{s.color}" stroke-width={strokeWidth} stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" />
       {/if}
     {/each}
   </svg>
   {#if showAxis}
-    <span class="ax top">{range[1].toFixed(range[1] - range[0] < 10 ? 1 : 0)}</span>
-    <span class="ax bot">{range[0].toFixed(range[1] - range[0] < 10 ? 1 : 0)}</span>
+    {#if mirror}
+      <span class="ax top">{fmtAxis(mmax)}</span>
+      <span class="ax bot">-{fmtAxis(mmax)}</span>
+    {:else}
+      <span class="ax top">{range[1].toFixed(range[1] - range[0] < 10 ? 1 : 0)}</span>
+      <span class="ax bot">{range[0].toFixed(range[1] - range[0] < 10 ? 1 : 0)}</span>
+    {/if}
   {/if}
 </div>
 

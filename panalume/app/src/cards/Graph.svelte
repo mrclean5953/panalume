@@ -12,6 +12,7 @@
       { key: 'min', label: 'Y min', type: 'text' },
       { key: 'max', label: 'Y max', type: 'text' },
       { key: 'fill', label: 'Fill', type: 'bool' },
+      { key: 'mirror', label: 'Mirror around centre (1st series up, 2nd down)', type: 'bool' },
     ],
   };
   export const PALETTE = ['#7aa2ff', '#ffc861', '#5bd88f', '#ff7a90', '#b48cff', '#4fd1d9'];
@@ -39,7 +40,7 @@
   <div class="legend">
     {#each ids as id, i}<span><i style="background:{color(i)}"></i>{name(states.get(id), t(props.names?.[id])) || id} <b>{stateText(states.get(id))}</b></span>{/each}
   </div>
-  <div class="chart"><Chart {series} hours={Number(props.hours) || 24} fill={props.fill} showAxis min={t(props.min)} max={t(props.max)} /></div>
+  <div class="chart"><Chart {series} hours={Number(props.hours) || 24} fill={props.fill} showAxis min={t(props.min)} max={t(props.max)} mirror={!!props.mirror} /></div>
 </div>
 
 <style>
