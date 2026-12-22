@@ -27,7 +27,8 @@
     if (!(m > 0)) m = 1;
     return m * 1.08;
   });
-  const YM = (v, i) => h / 2 + (i % 2 === 0 ? -1 : 1) * (Math.max(0, v) / mmax) * (h / 2);
+  // Log1p on the shared scale so ordinary traffic stays visible while big spikes still headroom to the edge.
+  const YM = (v, i) => h / 2 + (i % 2 === 0 ? -1 : 1) * (Math.log1p(Math.max(0, v)) / Math.log1p(mmax)) * (h / 2);
   const fmtAxis = (v) => v.toFixed(v < 10 ? 1 : 0);
 
   function path(points, curve, yfn = Y) {
@@ -70,6 +71,10 @@
     </defs>
     {#if mirror}
       <line x1="0" x2={w} y1={h / 2} y2={h / 2} stroke="rgba(255,255,255,.12)" stroke-width="1" stroke-dasharray="3 4" />
+      <text x="2" y={h / 2 + 13} text-anchor="start">24h</text>
+      <text x={w * 0.5} y={h / 2 + 13} text-anchor="middle">12h</text>
+      <text x={w * 0.75} y={h / 2 + 13} text-anchor="middle">6h</text>
+      <text x={w - 2} y={h / 2 + 13} text-anchor="end">Now</text>
     {/if}
     {#each series as s, i}
       {@const d = path(s.points, s.curve || (smooth ? 'smooth' : 'straight'), mirror ? (v) => YM(v, i) : Y)}
@@ -95,4 +100,5 @@
   svg { position: absolute; inset: 0; overflow: visible; }
   .ax { position: absolute; right: 0; font-size: 10px; color: var(--muted); }
   .top { top: 0; } .bot { bottom: 0; }
+  .chart text { font-size: 9.5px; fill: rgba(255,255,255,.45); font-weight: 600; letter-spacing: .04em; pointer-events: none; }
 </style>
