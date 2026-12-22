@@ -4,7 +4,7 @@
   import { cards } from '../lib/registry.js';
   import { t, ent, truthy } from '../lib/tpl.js';
   import { app, setView, viewBack, startView } from '../lib/config.svelte.js';
-  import { callService } from '../lib/ha.svelte.js';
+  import { callService, states } from '../lib/ha.svelte.js';
   import { toggle, canToggle, domain } from '../lib/entity.js';
   import { splitCss } from '../lib/css.js';
 
@@ -28,6 +28,23 @@
   });
   const z = $derived(((Number(app.config.theme.cardScale) || 100) / 100) * ((Number(s.scale) || 100) / 100) * grow);
   const visible = $derived(!card.visible || truthy(t(card.visible, vars)));
+  // Cards whose own entity (or first listed entity) is unknown/unavailable get a
+  // small red dot, so a dead integration shows as dead instead of just blank.
+  const deadIds = $derived.by(() => {
+    const p = card.props || {};
+    const raw = [];
+    if (typeof p.entity === 'string') raw.push(p.entity);
+    if (Array.isArray(p.entities)) for (const x of p.entities) raw.push(typeof x === 'string' ? x : x?.entity);
+    const out = [];
+    for (const r of raw) {
+      const id = String(t(r) || '').trim();
+      if (!id || !id.includes('.')) continue;
+      const e = states.get(id);
+      if (e && ['unavailable', 'unknown'].includes(e.state)) out.push(id);
+    }
+    return [...new Set(out)];
+  });
+  let confirming = $state(null);
 
   const cssParts = $derived(s.css ? splitCss(t(s.css, vars), `[data-card="${card.id}"][data-card]`) : { decls: '', rules: '' });
   const px = (v) => (v === '' || v == null ? null : /^-?\d+(\.\d+)?$/.test(String(v)) ? v + 'px' : v);
@@ -54,10 +71,26 @@
     return out.join(';');
   });
 
+  // Run what the card would normally do on this gesture (used after a confirm).
+  function runDefaultFor(act, which) {
+    const meta = def?.meta || {};
+    let kind = which === 'tap' ? meta.tap || 'more-info' : meta.hold || 'more-info';
+    perform(act || {}, which, meta, kind);
+  }
+
   function run(which) {
     const meta = def?.meta || {};
     const act = card[which] || {};
     let kind = act.action || 'default';
+    if (kind === 'confirm') {
+      // Ask first: the yes button runs the card's normal action for this gesture.
+      confirming = { which, act };
+      return;
+    }
+    perform(act, which, meta, kind);
+  }
+
+  function perform(act, which, meta, kind) {
     // Cards without a single "entity" (e.g. Zappi, energy cards) use the entity
     // picked for the action, the card's own choice (meta.infoEntity), or else their first entity setting that's filled in.
     let entity = t(act.entity) || t(card.props?.entity);
@@ -142,6 +175,20 @@
         <div class="missing">Unknown card “{card.type}”</div>
       {/if}
     </div>
+    {#if deadIds.length}
+      <div class="dead" title="Unavailable: {deadIds.join(', ')}"></div>
+    {/if}
+    {#if confirming}
+      <div class="cfm" role="alertdialog" aria-modal="true">
+        <div class="cfm-box">
+          <div class="cfm-msg">{t(confirming.act.message) || 'Are you sure?'}</div>
+          <div class="cfm-btns">
+            <button class="cfm-no" onclick={() => (confirming = null)}>Cancel</button>
+            <button class="cfm-yes" onclick={() => { const c = confirming; confirming = null; runDefaultFor(c.act, c.which); }}>Yes</button>
+          </div>
+        </div>
+      </div>
+    {/if}
   </div>
 {/if}
 
@@ -164,4 +211,12 @@
   .missing { color: var(--muted); font-size: .85em; }
   /* No double-tap zoom on cards that have a double tap of their own. */
   .card.dbl { touch-action: manipulation; }
+.dead { position: absolute; top: 7px; right: 7px; width: 9px; height: 9px; border-radius: 50%; background: #f43f5e; box-shadow: 0 0 0 2px rgba(10,14,22,.65), 0 0 10px rgba(244,63,94,.55); z-index: 6; pointer-events: none; }
+  .cfm { position: absolute; inset: 0; z-index: 8; display: grid; place-items: center; padding: 12px; background: rgba(8,12,20,.62); backdrop-filter: blur(3px); }
+  .cfm-box { max-width: 92%; padding: 14px 16px; border-radius: 14px; background: rgba(24,28,40,.96); border: 1px solid rgba(255,255,255,.14); box-shadow: 0 12px 30px rgba(0,0,0,.45); text-align: center; }
+  .cfm-msg { font-size: .88em; line-height: 1.35; margin-bottom: 12px; }
+  .cfm-btns { display: flex; gap: 8px; justify-content: center; }
+  .cfm-btns button { border: 0; border-radius: 10px; padding: 8px 16px; font-size: .85em; font-weight: 600; cursor: pointer; }
+  .cfm-no { background: rgba(255,255,255,.10); color: var(--fg, #e6edf6); }
+  .cfm-yes { background: #f59e0b; color: #1a1206; }
 </style>
