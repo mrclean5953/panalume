@@ -71,10 +71,6 @@
     </defs>
     {#if mirror}
       <line x1="0" x2={w} y1={h / 2} y2={h / 2} stroke="rgba(255,255,255,.12)" stroke-width="1" stroke-dasharray="3 4" />
-      <text x="2" y={h / 2 + 13} text-anchor="start">24h</text>
-      <text x={w * 0.5} y={h / 2 + 13} text-anchor="middle">12h</text>
-      <text x={w * 0.75} y={h / 2 + 13} text-anchor="middle">6h</text>
-      <text x={w - 2} y={h / 2 + 13} text-anchor="end">Now</text>
     {/if}
     {#each series as s, i}
       {@const d = path(s.points, s.curve || (smooth ? 'smooth' : 'straight'), mirror ? (v) => YM(v, i) : Y)}
@@ -83,6 +79,12 @@
         <path {d} fill="none" style="stroke:{s.color}" stroke-width={strokeWidth} stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" />
       {/if}
     {/each}
+    {#if mirror}
+      <text x="2" y={h / 2 + 13} text-anchor="start">24h</text>
+      <text x={w * 0.5} y={h / 2 + 13} text-anchor="middle">12h</text>
+      <text x={w * 0.75} y={h / 2 + 13} text-anchor="middle">6h</text>
+      <text x={w - 2} y={h / 2 + 13} text-anchor="end">Now</text>
+    {/if}
   </svg>
   {#if showAxis}
     {#if mirror}
@@ -100,5 +102,5 @@
   svg { position: absolute; inset: 0; overflow: visible; }
   .ax { position: absolute; right: 0; font-size: 10px; color: var(--muted); }
   .top { top: 0; } .bot { bottom: 0; }
-  .chart text { font-size: 9.5px; fill: rgba(255,255,255,.45); font-weight: 600; letter-spacing: .04em; pointer-events: none; }
+  .chart text { font-size: 9.5px; fill: rgba(255,255,255,.55); font-weight: 600; letter-spacing: .04em; pointer-events: none; }
 </style>
