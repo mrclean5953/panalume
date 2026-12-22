@@ -40,7 +40,10 @@
       const id = String(t(r) || '').trim();
       if (!id || !id.includes('.')) continue;
       const e = states.get(id);
-      if (e && ['unavailable', 'unknown'].includes(e.state)) out.push(id);
+      if (!e) continue;
+      // button / input_button / script / scene / event entities stay 'unknown' until pressed.
+      const dom = id.split('.')[0];
+      if (e.state === 'unavailable' || (e.state === 'unknown' && !['button', 'input_button', 'script', 'scene', 'event', 'automation'].includes(dom))) out.push(id);
     }
     return [...new Set(out)];
   });
