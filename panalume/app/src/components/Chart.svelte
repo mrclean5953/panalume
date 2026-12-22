@@ -102,5 +102,5 @@
   svg { position: absolute; inset: 0; overflow: visible; }
   .ax { position: absolute; right: 0; font-size: 10px; color: var(--muted); }
   .top { top: 0; } .bot { bottom: 0; }
-  .chart text { font-size: 9.5px; fill: rgba(255,255,255,.55); font-weight: 600; letter-spacing: .04em; pointer-events: none; }
+  .chart text { font-size: 9.5px; fill: rgba(255,255,255,.6); font-weight: 600; letter-spacing: .04em; pointer-events: none; paint-order: stroke; stroke: rgba(4,9,16,.85); stroke-width: 3px; }
 </style>
